@@ -1,0 +1,7 @@
+[project]
+name = "coverage-intelligence"
+version = "0.1.0"
+description = "A no-agent Generative AI system that converts insurance documents and support-ticket context into reliable, cited coverage intelligence."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
