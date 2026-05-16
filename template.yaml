@@ -1,0 +1,133 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Coverage Intelligence Generator serverless infrastructure.
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures:
+      - arm64
+    Timeout: 30
+    MemorySize: 512
+    Tracing: Active
+    Environment:
+      Variables:
+        POWERTOOLS_SERVICE_NAME: coverage-intelligence
+        RAW_DOCUMENTS_BUCKET: !Ref RawDocumentsBucket
+        GENERATED_ARTIFACTS_BUCKET: !Ref GeneratedArtifactsBucket
+        DOCUMENT_METADATA_TABLE: !Ref DocumentMetadataTable
+        AUDIT_TRAIL_TABLE: !Ref AuditTrailTable
+
+Resources:
+  CoverageHttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: $default
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/
+      Handler: lambdas.api.app.lambda_handler
+      Description: HTTP API for coverage intelligence workflows.
+      Events:
+        Health:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref CoverageHttpApi
+            Path: /health
+            Method: GET
+      Policies:
+        - AWSLambdaBasicExecutionRole
+        - AWSXRayDaemonWriteAccess
+        - S3CrudPolicy:
+            BucketName: !Ref RawDocumentsBucket
+        - S3CrudPolicy:
+            BucketName: !Ref GeneratedArtifactsBucket
+        - DynamoDBCrudPolicy:
+            TableName: !Ref DocumentMetadataTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref AuditTrailTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - textract:AnalyzeDocument
+                - textract:DetectDocumentText
+                - bedrock:InvokeModel
+                - bedrock:InvokeModelWithResponseStream
+                - bedrock:Retrieve
+                - bedrock:RetrieveAndGenerate
+              Resource: "*"
+
+  RawDocumentsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        Status: Enabled
+
+  GeneratedArtifactsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        Status: Enabled
+
+  DocumentMetadataTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: document_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: document_id
+          KeyType: HASH
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+
+  AuditTrailTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: trace_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: trace_id
+          KeyType: HASH
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+
+Outputs:
+  ApiUrl:
+    Description: Base URL for the coverage intelligence HTTP API.
+    Value: !Sub "https://${CoverageHttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}"
+  RawDocumentsBucketName:
+    Description: S3 bucket for raw insurance documents.
+    Value: !Ref RawDocumentsBucket
+  GeneratedArtifactsBucketName:
+    Description: S3 bucket for generated coverage artifacts.
+    Value: !Ref GeneratedArtifactsBucket
+  DocumentMetadataTableName:
+    Description: DynamoDB table for document metadata and request state.
+    Value: !Ref DocumentMetadataTable
+  AuditTrailTableName:
+    Description: DynamoDB table for immutable audit traces.
+    Value: !Ref AuditTrailTable

@@ -4,3 +4,11 @@ __pycache__/
 *.pyc
 *.pyo
 *.pyd
+
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.uv-cache/
+.venv/
+.aws-sam/
+.coverage

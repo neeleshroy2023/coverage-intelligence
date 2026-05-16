@@ -1,6 +1,6 @@
 import json
 
-from app.handlers.api import lambda_handler
+from lambdas.api.app import lambda_handler
 
 
 def test_health_handler() -> None:
